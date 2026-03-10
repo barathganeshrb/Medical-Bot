@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                 String         @id
+  email              String         @unique
+  name               String?
+  role               UserRole       @default(staff)
+  avatarUrl          String?
+  username           String?        @unique
+  passwordHash       String?
+  patientId          String?        @unique
+  patient            Patient?       @relation(fields: [patientId], references: [id])
+  doctorAppointments Appointment[]  @relation("DoctorAppointments")
+  recordedVitals     VisitVitals[]  @relation("VitalsRecorder")
+  notifications      Notification[] @relation("UserNotifications")
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+enum UserRole {
+  admin
+  doctor
+  staff
+  patient
+}
+
+model Patient {
+  id             String         @id @default(uuid())
+  patientUid     String         @unique // Human-readable ID like "CC-2026-00001"
+  name           String
+  age            Int
+  gender         String
+  phone          String
+  email          String?
+  address        String?
+  medicalHistory String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  user           User?
+  visits         Visit[]
+  followUps      FollowUp[]
+  reports        Report[]
+  appointments   Appointment[]
+  visitVitals    VisitVitals[]
+  notifications  Notification[]
+}
+
+model Visit {
+  id           String     @id @default(uuid())
+  patientId    String
+  patient      Patient    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  symptoms     String
+  diagnosis    String
+  prescription String
+  notes        String?
+  vitals       Json?
+  aiSummary    String?
+  visitDate    DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  followUps    FollowUp[]
+  reports      Report[]
+  visitVitals  VisitVitals[]
+}
+
+model FollowUp {
+  id            String   @id @default(uuid())
+  patientId     String
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  visitId       String?
+  visit         Visit?   @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  scheduledDate DateTime
+  reason        String
+  status        String   @default("scheduled")
+  reminderSent  Boolean  @default(false)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Report {
+  id           String    @id @default(uuid())
+  patientId    String
+  patient      Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  visitId      String?
+  visit        Visit?    @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  testName     String
+  labName      String?
+  expectedDate DateTime
+  receivedDate DateTime?
+  status       String    @default("pending")
+  isAbnormal   Boolean   @default(false)
+  notes        String?
+  priority     String    @default("normal")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Appointment {
+  id        String   @id @default(uuid())
+  patientId String
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId  String?
+  doctor    User?    @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  dateTime  DateTime
+  duration  Int      @default(30)
+  reason    String
+  status    String   @default("scheduled")
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([dateTime])
+}
+
+model VisitVitals {
+  id            String   @id @default(uuid())
+  patientId     String
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  visitDate     DateTime @default(now())
+  temperature   Decimal? @db.Decimal(4, 1)
+  bloodPressure String?
+  heartRate     Int?
+  spo2          Int?
+  weight        Decimal? @db.Decimal(5, 1)
+  height        Decimal? @db.Decimal(5, 1)
+  symptoms      String?
+  recordedBy    String
+  recorder      User     @relation("VitalsRecorder", fields: [recordedBy], references: [id])
+  visitId       String?
+  visit         Visit?   @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+
+  @@index([patientId])
+  @@index([visitDate])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String?
+  user      User?            @relation("UserNotifications", fields: [userId], references: [id])
+  patientId String?
+  patient   Patient?         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([patientId])
+  @@index([createdAt])
+}
+
+enum NotificationType {
+  followup_scheduled
+  followup_reminder
+  appointment_reminder
+  report_ready
+  general
+}
